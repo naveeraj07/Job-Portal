@@ -1,91 +1,227 @@
-import React from 'react';
-import { StyleSheet, Text, View, FlatList } from 'react-native';
+import React, { useState, useEffect, useContext } from 'react';
+import { 
+  StyleSheet, Text, View, FlatList, 
+  TextInput, TouchableOpacity, SafeAreaView, ActivityIndicator, Alert 
+} from 'react-native';
+import axios from 'axios';
+import { JobContext } from './JobContext'; // Ensure this path matches your file structure
 
-export default function Dashboard() {
+const Dashboard = () => {
+  const { applyForJob } = useContext(JobContext);
+  
+  const [searchQuery, setSearchQuery] = useState('');
+  const [allJobs, setAllJobs] = useState([]);
+  const [filteredJobs, setFilteredJobs] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-    const jobs = [
-    { id: "1", title: "Frontend Developer", company: "TechFlow", date: "06 Apr 2026", location: "Remote" },
-    { id: "2", title: "React Native Developer", company: "MobileFirst", date: "03 Apr 2026", location: "Chennai, India" },
-    { id: "3", title: "Backend Developer", company: "DataStack", date: "01 Apr 2026", location: "Bangalore, India" },
-    { id: "4", title: "Full Stack Engineer", company: "CloudScale", date: "28 Mar 2026", location: "Hybrid" },
-    { id: "5", title: "UI/UX Designer", company: "CreativeEdge", date: "25 Mar 2026", location: "Remote" },
-    { id: "6", title: "DevOps Engineer", company: "SecureOps", date: "20 Mar 2026", location: "Mumbai, India" },
-    { id: "7", title: "Mobile UI Architect", company: "AppVantage", date: "15 Mar 2026", location: "Hyderabad, India" },
-    { id: "8", title: "Python Developer", company: "AI Insights", date: "10 Mar 2026", location: "Remote" },
-    { id: "9", title: "Data Scientist", company: "MetricBase", date: "05 Mar 2026", location: "Chennai, India" },
-    { id: "10", title: "QA Automation Engineer", company: "BugFree", date: "01 Mar 2026", location: "Hybrid" },
-    { id: "11", title: "Product Manager", company: "Visionary", date: "28 Feb 2026", location: "San Francisco" },
-    { id: "12", title: "iOS Developer", company: "Swiftly", date: "25 Feb 2026", location: "Remote" },
-    { id: "13", title: "Android Developer", company: "DroidWorks", date: "22 Feb 2026", location: "Delhi, India" },
-    { id: "14", title: "Security Analyst", company: "CyberShield", date: "18 Feb 2026", location: "Pune, India" },
-    { id: "15", title: "Cloud Architect", company: "AzureWay", date: "15 Feb 2026", location: "Remote" },
-    { id: "16", title: "Project Manager", company: "AgileFlow", date: "10 Feb 2026", location: "Chennai, India" },
-    { id: "17", title: "HR Generalist", company: "PeopleFirst", date: "05 Feb 2026", location: "Bangalore, India" },
-    { id: "18", title: "Marketing Specialist", company: "BrandBoost", date: "02 Feb 2026", location: "Remote" },
-    { id: "19", title: "Node.js Developer", company: "ServerSide", date: "30 Jan 2026", location: "Hybrid" },
-    { id: "20", title: "Solution Architect", company: "EliteSystems", date: "25 Jan 2026", location: "Mumbai, India" }
-];
+  
+  const fetchJobs = async (pageNum, shouldRefresh = false) => {
+    try {
+      if (pageNum === 1 && !shouldRefresh) setLoading(true);
+      
+      const response = await axios.get(
+        'https://api.joinrise.io/api/v1/jobs/public', 
+        {
+          params: {
+            page: pageNum,
+            limit: 20,
+            sort: 'asc',
+            sortedBy: 'createdAt',
+            includeDescription: true,
+          }
+        }
+      );
 
-    const renderItem = ({ item }) => (
-        <View style={styles.jobCard}>
-            <Text style={styles.jobTitle}>{item.title}</Text>
-            <Text style={styles.jobMeta}>
-                Applied on {item.date}
-            </Text>
-        </View>
-    );
+      const newJobs = response.data?.result?.jobs || [];
+      
+      const updatedList = shouldRefresh ? newJobs : [...allJobs, ...newJobs];
+      
+      setAllJobs(updatedList);
+      setFilteredJobs(updatedList);
+    } catch (error) {
+      console.error("Axios Error:", error);
+      Alert.alert("Error", "Could not load jobs. Please check your internet.");
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchJobs(1);
+  }, []);
+
+  
+  const handleLoadMore = () => {
+    if (!loading && allJobs.length > 0) {
+      const nextPage = page + 1;
+      setPage(nextPage);
+      fetchJobs(nextPage);
+    }
+  };
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    setPage(1);
+    fetchJobs(1, true);
+  };
+
+  
+  useEffect(() => {
+    const query = searchQuery.toLowerCase().trim();
+    if (query === '') {
+      setFilteredJobs(allJobs);
+    } else {
+      const filtered = allJobs.filter(job => 
+        job.title?.toLowerCase().includes(query) || 
+        job.owner?.companyName?.toLowerCase().includes(query)
+      );
+      setFilteredJobs(filtered);
+    }
+  }, [searchQuery, allJobs]);
+
+  
+  const renderJobItem = ({ item }) => {
+    const minSal = item.descriptionBreakdown?.salaryRangeMinYearly;
+    const maxSal = item.descriptionBreakdown?.salaryRangeMaxYearly;
+    
+    
+    const salaryDisplay = (minSal && maxSal) 
+      ? `₹${minSal} - ₹${maxSal}` 
+      : "Competitive";
 
     return (
-        <View style={styles.container}>
-            <Text style={styles.title}>Job Portal Dashboard</Text>
-
-            <Text style={styles.sectionTitle}>Applied Jobs</Text>
-
-            <FlatList
-                data={jobs}
-                keyExtractor={(item) => item.id}
-                renderItem={renderItem}
-                
-            />
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
+          <View style={[styles.salaryBadge, { backgroundColor: (minSal && maxSal) ? '#ECFDF5' : '#F1F5F9' }]}>
+            <Text style={[styles.salaryText, { color: (minSal && maxSal) ? '#059669' : '#64748B' }]}>
+              {salaryDisplay}
+            </Text>
+          </View>
         </View>
+
+        <Text style={styles.company}>
+          <Text style={styles.companyName}>{item.owner?.companyName || "Unknown Company"}</Text> • {item.locationAddress || "Remote"}
+        </Text>
+
+        <View style={styles.cardFooter}>
+          <View style={styles.typeBadge}>
+            <Text style={styles.typeText}>{item.type || "Full-Time"}</Text>
+          </View>
+          
+          <TouchableOpacity 
+            style={styles.applyBtn} 
+            onPress={() => {
+              applyForJob(item);
+              Alert.alert("Success", "Application sent! Check your History tab.");
+            }}
+          >
+            <Text style={styles.applyBtnText}>Apply Now</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
     );
-}
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <View style={styles.searchContainer}>
+        <TextInput 
+          style={styles.searchBar} 
+          placeholder="Search roles or companies..." 
+          placeholderTextColor="#94A3B8"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+      </View>
+
+      {loading && page === 1 ? (
+        <View style={styles.centerLoader}>
+          <ActivityIndicator size="large" color="#3B82F6" />
+          <Text style={styles.loadingText}>Fetching latest jobs...</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={filteredJobs}
+          keyExtractor={(item, index) => (item._id || index.toString()) + index}
+          renderItem={renderJobItem}
+          onRefresh={handleRefresh}
+          refreshing={isRefreshing}
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.3}
+          contentContainerStyle={styles.listPadding}
+          ListFooterComponent={
+            loading && page > 1 ? (
+              <ActivityIndicator color="#3B82F6" style={{ marginVertical: 20 }} />
+            ) : <View style={{ height: 20 }} />
+          }
+          ListEmptyComponent={
+            !loading && <Text style={styles.emptyText}>No jobs found matching your search.</Text>
+          }
+        />
+      )}
+    </SafeAreaView>
+  );
+};
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: '#F5F7FA',
-        paddingHorizontal: 16,
-        paddingTop: 24,
-    },
-    title: {
-        fontSize: 22,
-        fontWeight: '700',
-        color: '#102133',
-        marginBottom: 10,
-    },
-    sectionTitle: {
-        fontSize: 16,
-        fontWeight: '700',
-        color: '#102133',
-        marginBottom: 10,
-    },
-    jobCard: {
-        backgroundColor: '#FFFFFF',
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
-        borderRadius: 10,
-        padding: 14,
-        marginBottom: 10,
-    },
-    jobTitle: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#102133',
-    },
-    jobMeta: {
-        fontSize: 13,
-        color: '#5A6B7D',
-        marginTop: 4,
-    },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  searchContainer: { 
+    padding: 15, 
+    backgroundColor: '#FFF', 
+    borderBottomWidth: 1, 
+    borderBottomColor: '#E2E8F0',
+    elevation: 2 
+  },
+  searchBar: { 
+    backgroundColor: '#F8FAFC', 
+    padding: 12, 
+    borderRadius: 10, 
+    borderWidth: 1, 
+    borderColor: '#CBD5E1',
+    color: '#1E293B'
+  },
+  listPadding: { paddingBottom: 20 },
+  card: { 
+    backgroundColor: '#FFF', 
+    marginHorizontal: 15, 
+    marginTop: 15, 
+    padding: 16, 
+    borderRadius: 12, 
+    elevation: 3, 
+    shadowColor: '#000', 
+    shadowOpacity: 0.08, 
+    shadowRadius: 4 
+  },
+  cardHeader: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    alignItems: 'flex-start',
+    marginBottom: 8
+  },
+  title: { fontSize: 17, fontWeight: 'bold', color: '#1E293B', flex: 1, marginRight: 10 },
+  salaryBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  salaryText: { fontSize: 11, fontWeight: 'bold' },
+  company: { color: '#64748B', fontSize: 14, marginBottom: 12 },
+  companyName: { fontWeight: '600', color: '#3B82F6' },
+  cardFooter: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    paddingTop: 12
+  },
+  typeBadge: { backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  typeText: { color: '#3B82F6', fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase' },
+  applyBtn: { backgroundColor: '#3B82F6', paddingHorizontal: 20, paddingVertical: 8, borderRadius: 8 },
+  applyBtnText: { color: '#FFF', fontWeight: 'bold', fontSize: 14 },
+  centerLoader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 10, color: '#64748B', fontSize: 14 },
+  emptyText: { textAlign: 'center', marginTop: 40, color: '#94A3B8', fontSize: 16 }
 });
+
+export default Dashboard;

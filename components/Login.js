@@ -9,7 +9,7 @@ import {
   TouchableOpacity, 
   KeyboardAvoidingView, 
   Platform,
-  SafeAreaView, // 1. Import SafeAreaView
+  SafeAreaView, 
   Alert
 } from 'react-native';
 
@@ -53,7 +53,7 @@ const Login = ({navigation}) => {
 };
 
   return (
-    /* 2. Wrap everything in a SafeAreaView */
+    
     <SafeAreaView style={styles.rootContainer}>
       <KeyboardAvoidingView 
         style={styles.container} 
@@ -105,14 +105,14 @@ const Login = ({navigation}) => {
 };
 
 const styles = StyleSheet.create({
-  // 3. Add styles for the new root container
+  
   rootContainer: {
     flex: 1,
     backgroundColor: '#F5F7FA', 
   },
   container: {
     flex: 1,
-    // backgroundColor removed from here, it's now handled by rootContainer
+    
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
